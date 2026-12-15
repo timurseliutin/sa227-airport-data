@@ -31,7 +31,9 @@ jobs:
         run: |
           git config user.name "sa227-data-bot"
           git config user.email "actions@users.noreply.github.com"
-          if [ "${{ steps.build.outcome }}" = "success" ]; then git add -A dist; fi
+          # dist only ever holds files that passed their checks, so a series that built is kept
+          # even when another one failed (the job still fails and GitHub sends an email)
+          git add -A dist
           git add last-build.txt
           git diff --cached --quiet && exit 0
           git commit -m "Airport data build ${{ steps.build.outcome }}"

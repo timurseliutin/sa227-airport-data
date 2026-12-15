@@ -2,8 +2,9 @@
 
 United States (incl. territories): FAA NASR 28-day subscription, APT CSV group
   (APT_BASE, APT_RWY, APT_RWY_END) - official, public domain.
-Canada and Mexico: OurAirports (airports.csv, runways.csv) - community data,
-  Unlicense; marked as not official in the app.
+Canada and Mexico (and Australia with --au): OurAirports (airports.csv, runways.csv) -
+  community data, Unlicense; marked as not official in the app. An OurAirports airport
+  with no known elevation (airport or runway end) is left out: the pilot enters it.
 Magnetic variation: World Magnetic Model 2025 (pygeomag) at the cycle date.
 
 Output format (v2), compact JSON:
@@ -67,18 +68,22 @@ def e1(x):
     v = f(x)
     return None if v is None else round(v, 1)
 
-def build(nasr_dir, oa_dir, eff, oa_date):
+US_OA = ('US', 'PR', 'GU', 'VI', 'AS', 'MP')    # OurAirports names/IATA for NASR airports
+
+def build(nasr_dir, oa_dir, eff, oa_date, au=False):
+    oa_full = ('CA', 'MX', 'AU') if au else ('CA', 'MX')   # countries taken whole from OurAirports
     geo = GeoMag(coefficients_file='wmm/WMM_2025.COF')
     year = eff.year + (eff.timetuple().tm_yday - 1) / 365.25
     out, alias = {}, {}
 
-    # ---------- OurAirports (names/IATA for the US, full data for CA and MX) ----------
+    # ---------- OurAirports (names/IATA for the US, full data for oa_full) ----------
     oa_ap = {}
     for r in rows(os.path.join(oa_dir, 'airports.csv')):
-        if r['iso_country'] in ('US', 'CA', 'MX', 'PR', 'GU', 'VI', 'AS', 'MP') and r['type'] in ('small_airport', 'medium_airport', 'large_airport'):
+        if r['iso_country'] in US_OA + oa_full and r['type'] in ('small_airport', 'medium_airport', 'large_airport'):
             oa_ap[r['id']] = r
     oa_by_code = {}
     for r in oa_ap.values():
+        if r['iso_country'] not in US_OA: continue
         for k in (r['gps_code'], r['icao_code'], r['local_code'], r['ident']):
             k = (k or '').upper().strip()
             if k: oa_by_code.setdefault(k, r)
@@ -141,11 +146,11 @@ def build(nasr_dir, oa_dir, eff, oa_date):
             if k and k != code: alias.setdefault(k, code)
         nasr_n += 1
 
-    # ---------- OurAirports (Canada, Mexico) ----------
+    # ---------- OurAirports (Canada, Mexico, Australia) ----------
     oa_rw = {}
     for r in rows(os.path.join(oa_dir, 'runways.csv')):
         a = oa_ap.get(r['airport_ref'])
-        if not a or a['iso_country'] not in ('CA', 'MX') or r['closed'] == '1': continue
+        if not a or a['iso_country'] not in oa_full or r['closed'] == '1': continue
         L = f(r['length_ft'])
         if not L or L < MIN_LEN: continue
         s = (r['surface'] or '').upper()
@@ -153,7 +158,7 @@ def build(nasr_dir, oa_dir, eff, oa_date):
         le = r['le_ident'].strip()
         if not le or le.upper().startswith('H'): continue
         oa_rw.setdefault(r['airport_ref'], []).append(r)
-    oa_n = 0
+    oa_n = {c: 0 for c in oa_full}
     for aid, rws in oa_rw.items():
         a = oa_ap[aid]
         la, lo = f(a['latitude_deg']), f(a['longitude_deg'])
@@ -176,11 +181,12 @@ def build(nasr_dir, oa_dir, eff, oa_date):
         if code in out: code = a['ident'].upper()
         if code in out: continue
         elev = f(a['elevation_ft'])
+        if elev is None and all(e[3] is None for rw in runways for e in rw[3]): continue   # no elevation known
         out[code] = [a['name'][:48], (a['municipality'] or '')[:32], a['iso_region'], None if elev is None else int(round(elev)), round(var, 1), runways, 'O']
         for k in (a['ident'], a['gps_code'], a['icao_code'], a['iata_code'], a['local_code']):
             k = (k or '').upper().strip()
             if k and k != code: alias.setdefault(k, code)
-        oa_n += 1
+        oa_n[a['iso_country']] += 1
 
     for k in list(alias):
         if k in out: del alias[k]
@@ -188,7 +194,10 @@ def build(nasr_dir, oa_dir, eff, oa_date):
     meta = {'cycle': airac.cycle_id(eff), 'eff': eff.isoformat(), 'exp': exp.isoformat(),
             'us': 'FAA NASR 28-day subscription, effective ' + eff.isoformat(),
             'ca_mx': 'OurAirports ' + oa_date + ' (not an official source)',
-            'var': 'WMM2025 at %.2f' % year, 'counts': {'us': nasr_n, 'ca_mx': oa_n, 'alias': len(alias)}}
+            'var': 'WMM2025 at %.2f' % year, 'counts': {'us': nasr_n, 'ca_mx': oa_n['CA'] + oa_n['MX'], 'alias': len(alias)}}
+    if au:
+        meta['au'] = 'OurAirports ' + oa_date + ' (not an official source)'
+        meta['counts']['au'] = oa_n['AU']
     return {'v': 2, 'meta': meta, 'a': out, 'alias': alias}
 
 # ---------- checks: the build fails rather than publish a bad database ----------
@@ -197,13 +206,18 @@ CONTROL = {  # code: (runway end ident, minimum TORA ft) - long-established runw
     'PANC': ('7R', 10000), 'KSLC': ('34R', 11000), 'KPVU': ('13', 8000), 'PHNL': ('8R', 11000),
     'CYVR': ('08R', 9000), 'CYYZ': ('05', 10000), 'MMMX': ('05L', 12000), 'MMUN': ('12R', 10000),
 }
+CONTROL_AU = {'YSSY': ('16R', 12000), 'YBAS': ('12', 7500), 'YPKG': ('11', 6000), 'YBBN': ('01R', 11000)}
 
 def check(db):
     errs = []
     a = db['a']; c = db['meta']['counts']
     if c['us'] < 4000: errs.append('only %d US airports' % c['us'])
     if c['ca_mx'] < 400: errs.append('only %d CA/MX airports' % c['ca_mx'])
-    for code, (end, mn) in CONTROL.items():
+    control = dict(CONTROL)
+    if 'au' in c:
+        if c['au'] < 400: errs.append('only %d AU airports' % c['au'])
+        control.update(CONTROL_AU)
+    for code, (end, mn) in control.items():
         ap = a.get(code)
         if not ap: errs.append('control airport %s missing' % code); continue
         found = [(rw, e) for rw in ap[5] for e in rw[3] if e[0].lstrip('0') == end.lstrip('0')]
@@ -228,10 +242,11 @@ if __name__ == '__main__':
     ap.add_argument('--nasr', required=True); ap.add_argument('--oa', required=True)
     ap.add_argument('--eff', required=True); ap.add_argument('--oa-date', required=True)
     ap.add_argument('--out', required=True); ap.add_argument('--no-check', action='store_true')
+    ap.add_argument('--au', action='store_true', help='include Australia (database for app 1.1 and later)')
     o = ap.parse_args()
     eff = dt.date.fromisoformat(o.eff)
     if airac.cycle_start(eff) != eff: sys.exit('not an AIRAC effective date: %s' % eff)
-    db = build(o.nasr, o.oa, eff, o.oa_date)
+    db = build(o.nasr, o.oa, eff, o.oa_date, au=o.au)
     errs = [] if o.no_check else check(db)
     if errs:
         print('CHECK FAILED:\n  ' + '\n  '.join(errs)); sys.exit(1)
