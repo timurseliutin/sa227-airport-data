@@ -1,4 +1,4 @@
 manifest.json unchanged
-2612 {'us': 10200, 'ca_mx': 1114, 'alias': 5997, 'au': 807} 2389 KB
-2613 {'us': 10191, 'ca_mx': 1114, 'alias': 5991, 'au': 807} 2388 KB
+2612 {'us': 10200, 'ca_mx': 1114, 'alias': 6070, 'au': 807} 2391 KB
+2613 {'us': 10191, 'ca_mx': 1114, 'alias': 6064, 'au': 807} 2390 KB
 manifest-v3.json updated: 2612 2613
