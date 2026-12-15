@@ -1,0 +1,33 @@
+{
+ "v": 3,
+ "current": {
+  "cycle": "2612",
+  "eff": "2026-11-26",
+  "exp": "2026-12-24",
+  "file": "airports-v3-2612.json",
+  "bytes": 2447473,
+  "sha256": "6b193ea319ea0ecc289b8bf2f7c5ba1e63695437f1d7c8db4d9c6fde74d572e3",
+  "counts": {
+   "us": 10200,
+   "ca_mx": 1114,
+   "alias": 5997,
+   "au": 807
+  }
+ },
+ "next": {
+  "cycle": "2613",
+  "eff": "2026-12-24",
+  "exp": "2027-01-21",
+  "file": "airports-v3-2613.json",
+  "bytes": 2445963,
+  "sha256": "41f6cc2136c8ae801a747ec477ff7e41a9cc71dad4345a239f64473b6f77a00a",
+  "counts": {
+   "us": 10191,
+   "ca_mx": 1114,
+   "alias": 5991,
+   "au": 807
+  }
+ },
+ "base": "https://raw.githubusercontent.com/timurseliutin/sa227-airport-data/main/dist/",
+ "updated": "2026-12-15T00:33Z"
+}
