@@ -83,7 +83,7 @@ def build(nasr_dir, oa_dir, eff, oa_date, au=False):
             oa_ap[r['id']] = r
     oa_by_code = {}
     for r in oa_ap.values():
-        if r['iso_country'] not in US_OA: continue
+        if r['iso_country'] not in US_OA + ('CA', 'MX'): continue   # as in v2; Australia never names or aliases FAA airports
         for k in (r['gps_code'], r['icao_code'], r['local_code'], r['ident']):
             k = (k or '').upper().strip()
             if k: oa_by_code.setdefault(k, r)
